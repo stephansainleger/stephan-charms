@@ -1,0 +1,17 @@
+## Local deployment of Firefly III behind the apache web-proxy relation.
+
+fireflyproxy-firefly:
+  charm: firefly
+  relations:
+    postgres-database: fireflyproxy-postgres
+    web-proxy:
+      apache:
+        domain: firefly.test.local
+
+fireflyproxy-postgres:
+  charm: postgres
+  docker-compose:
+    image: docker.0k.io/postgres:17.2.0-myc
+
+apache:
+  charm: apache

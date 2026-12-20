@@ -1,0 +1,43 @@
+summary: "Firefly III personal finance manager"
+description: "Self-hosted personal finance manager: accounts, transactions, budgets, categories, tags, rules and reports."
+maintainer: "Stéphan Sainléger <stephan.sainleger@elabore.coop>"
+docker-image: docker.0k.io/firefly:6.7.22  ## from: fireflyiii/core:version-6.7.22
+
+data-resources:
+  upload: /var/lib/firefly/upload:/var/www/html/storage/upload
+
+default-options:
+  timezone: Europe/Paris
+  default-language: fr_FR
+  site-owner: admin@example.com
+
+uses:
+  postgres-database:
+    constraint: required
+    auto: summon
+    solves:
+      database: "main storage"
+  web-proxy:
+    constraint: recommended
+    auto: pair
+    solves:
+      proxy: "Public access"
+    default-options:
+      target: !var-expand ${MASTER_BASE_SERVICE_NAME}:8080
+  schedule-command:
+    constraint: recommended
+    auto: pair
+    solves:
+      scheduled-tasks: "Recurring transactions, auto-budgets, bill warnings and exchange rates"
+    default-options:
+      schedule: "0 3 * * *"
+  log-rotate:
+    constraint: recommended
+    auto: pair
+    solves:
+      disk-leak: "in docker logs"
+  backup:
+    constraint: recommended
+    auto: pair
+    solves:
+      backup: "Automatic regular backup"

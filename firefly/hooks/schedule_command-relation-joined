@@ -1,0 +1,40 @@
+#!/bin/bash
+
+## Write the cron directive consumed by the cron charm.
+##
+## The relation data file is overwritten with the directive on success so
+## compose keeps it on later runs.  When the relation disappears, restore
+## the original relation configuration from SUBSET_ALL_RELATIONS so a later
+## re-pair starts from a mapping again.
+
+set -e
+
+[ -n "$RELATION_DATA_FILE" ] || { err 'schedule-command relation is not initialized'; exit 1; }
+
+restore_relation_config() {
+    local service relation _target config _direct
+    while IFS= read -r -d '' service && IFS= read -r -d '' relation &&
+          IFS= read -r -d '' _target && IFS= read -r -d '' config &&
+          IFS= read -r -d '' _direct; do
+        if [ "$service" = "$SERVICE_NAME" ] && [ "$relation" = schedule-command ]; then
+            printf '%s\n' "$config" > "$RELATION_DATA_FILE"
+            return 0
+        fi
+    done < "$SUBSET_ALL_RELATIONS"
+    err "no schedule-command relation configuration for $SERVICE_NAME"
+    return 1
+}
+
+if [ -s "$RELATION_DATA_FILE" ] &&
+   ! yq -e 'tag == "!!map"' "$RELATION_DATA_FILE" >/dev/null 2>&1; then
+    info 'Relation data already rendered; restoring its configuration.'
+    restore_relation_config || exit 1
+fi
+
+schedule=$(relation-get schedule) || exit 1
+[ -n "$schedule" ] || { err 'schedule must not be empty'; exit 1; }
+
+## Run Firefly III's own cron command inside the application container:
+## recurring transactions, auto-budgets, bill warnings and exchange rates.
+printf '(%s) {-D -p 10} dc exec -T -u www-data %q /usr/local/bin/php /var/www/html/artisan firefly-iii:cron\n' \
+    "$schedule" "$MASTER_BASE_SERVICE_NAME" > "$RELATION_DATA_FILE"

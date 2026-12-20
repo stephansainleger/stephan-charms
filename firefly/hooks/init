@@ -1,0 +1,46 @@
+#!/bin/bash
+
+## Init runs on the host before the service container starts.
+
+set -e
+
+upload_dir=$(resource:get data upload host) || exit 1
+uid_gid=($(docker_get_uid_gid "$SERVICE_NAME" "www-data" "www-data")) || {
+    err "Could not fetch uid/gid for www-data from image of service $SERVICE_NAME."
+    exit 1
+}
+uid="${uid_gid[0]}"
+gid="${uid_gid[1]}"
+
+mkdir -p "$upload_dir"
+find "$upload_dir" \! -uid "$uid" -print0 | while IFS= read -r -d '' f; do
+    chown "$uid" "$f" || exit 1
+done
+find "$upload_dir" \! -gid "$gid" -print0 | while IFS= read -r -d '' f; do
+    chgrp "$gid" "$f" || exit 1
+done
+
+## Both values must be exactly 32 characters; Firefly III refuses to start
+## with a missing or default APP_KEY and the cron flag uses the static token.
+## ``password:get`` takes a byte count: 16 random bytes encode to 32 hex chars.
+app_key=$(password:get app-key internal 16 hex) || exit 1
+cron_token=$(password:get static-cron-token internal 16 hex) || exit 1
+
+timezone=$(options-get timezone 2>/dev/null) || timezone="Europe/Paris"
+default_language=$(options-get default-language 2>/dev/null) || default_language="fr_FR"
+site_owner=$(options-get site-owner 2>/dev/null) || site_owner="admin@example.com"
+
+init-config-add "\
+$SERVICE_NAME:
+  environment:
+    APP_ENV: production
+    APP_DEBUG: \"false\"
+    APP_KEY: \"$app_key\"
+    STATIC_CRON_TOKEN: \"$cron_token\"
+    SITE_OWNER: \"$site_owner\"
+    DEFAULT_LANGUAGE: \"$default_language\"
+    TZ: \"$timezone\"
+    SESSION_DRIVER: file
+    CACHE_STORE: file
+    QUEUE_CONNECTION: sync
+"

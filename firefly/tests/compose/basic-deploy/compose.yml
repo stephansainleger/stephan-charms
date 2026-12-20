@@ -1,0 +1,22 @@
+## Basic local deployment of Firefly III with PostgreSQL and cron.
+##
+## Run with:
+##     compose -p firefly-test up
+##
+## Services are namespaced to avoid colliding with other test data under
+## /srv/datastore.
+
+fireflytest-firefly:
+  charm: firefly
+  relations:
+    postgres-database: fireflytest-postgres
+    schedule-command: fireflytest-cron
+
+fireflytest-postgres:
+  charm: postgres
+  docker-compose:
+    ## Firefly III requires PostgreSQL 16 or newer.
+    image: docker.0k.io/postgres:17.2.0-myc
+
+fireflytest-cron:
+  charm: cron

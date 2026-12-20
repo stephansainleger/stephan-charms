@@ -1,0 +1,51 @@
+#!/bin/bash
+
+set -e
+
+## Firefly III requires PostgreSQL 16 or newer.  The default postgres charm
+## is based on PostgreSQL 10, so reject it with an actionable message.
+REQUIRED_PG_VERSION=16
+pg_data_dir="$DATASTORE/$TARGET_SERVICE_NAME/var/lib/postgresql/data"
+pg_version_file="$pg_data_dir/PG_VERSION"
+if [ -f "$pg_version_file" ]; then
+    pg_major=$(cat "$pg_version_file")
+    if [ "$pg_major" -lt "$REQUIRED_PG_VERSION" ]; then
+        err "Firefly III requires PostgreSQL $REQUIRED_PG_VERSION or newer."
+        err "The connected postgres service '$TARGET_SERVICE_NAME' uses major version $pg_major."
+        err ""
+        err "Override the postgres image in compose.yml, for example:"
+        err ""
+        err "  $TARGET_SERVICE_NAME:"
+        err "    charm: postgres"
+        err "    docker-compose:"
+        err "      image: docker.0k.io/postgres:17.2.0-myc"
+        err ""
+        err "Available postgres images: docker-tags-fetch docker.0k.io/postgres"
+        exit 1
+    fi
+    info "PostgreSQL $pg_major detected (>= $REQUIRED_PG_VERSION required) - OK"
+else
+    warn "Could not detect PostgreSQL version (PG_VERSION not found)."
+    warn "Ensure PostgreSQL $REQUIRED_PG_VERSION+ is used."
+fi
+
+PASSWORD="$(relation-get password)"
+USER="$(relation-get user)"
+DBNAME="$(relation-get dbname)"
+HOST="$(relation-get host)"
+PORT="$(relation-get port)"
+
+config-add "\
+services:
+  $MASTER_BASE_SERVICE_NAME:
+    environment:
+      DB_CONNECTION: pgsql
+      DB_HOST: \"$HOST\"
+      DB_PORT: \"$PORT\"
+      DB_DATABASE: \"$DBNAME\"
+      DB_USERNAME: \"$USER\"
+      DB_PASSWORD: \"$PASSWORD\"
+      PGSQL_SCHEMA: public
+"
+
+info "Configured Firefly III database for $HOST:$PORT/$DBNAME."

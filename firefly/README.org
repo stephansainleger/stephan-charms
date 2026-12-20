@@ -1,0 +1,111 @@
+#+TITLE: Firefly III Charm
+
+* Description
+
+Firefly III is a self-hosted personal finance manager: accounts, transactions,
+budgets, categories, tags, rules, reports and a REST API.
+
+Upstream: https://github.com/firefly-iii/firefly-iii
+
+* Usage
+
+Minimal =compose.yml=.  Firefly III requires PostgreSQL 16 or newer; override
+the default postgres charm image:
+
+#+begin_src yaml
+firefly:
+  charm: firefly
+  relations:
+    postgres-database: firefly-db
+
+firefly-db:
+  charm: postgres
+  docker-compose:
+    image: docker.0k.io/postgres:17.2.0-myc
+#+end_src
+
+With HTTPS access and daily scheduled tasks:
+
+#+begin_src yaml
+firefly:
+  charm: firefly
+  relations:
+    postgres-database: firefly-db
+    web-proxy:
+      apache:
+        domain: budget.example.com
+    schedule-command: firefly-cron
+
+firefly-db:
+  charm: postgres
+  docker-compose:
+    image: docker.0k.io/postgres:17.2.0-myc
+
+firefly-cron:
+  charm: cron
+
+apache:
+  charm: apache
+
+letsencrypt:
+  charm: letsencrypt
+#+end_src
+
+Open the web interface and create the first user; the first registered user
+becomes the administrator.  There is no pre-provisioned admin password.
+
+* Options
+
+| Option           | Default          | Description                         |
+|------------------+------------------+-------------------------------------|
+| timezone         | Europe/Paris     | PHP/application timezone            |
+| default-language | fr_FR            | Default language for new users      |
+| site-owner       | admin@example.com| Site owner email                    |
+
+* Relations
+
+| Relation          | Constraint  | Description                                              |
+|-------------------+-------------+----------------------------------------------------------|
+| postgres-database | required    | Main storage; requires PostgreSQL 16+                    |
+| web-proxy         | recommended | Public HTTPS access on container port 8080               |
+| schedule-command  | recommended | Daily Firefly III cron (pair with the =cron= charm)       |
+| log-rotate        | recommended | Rotate logs written by the container                     |
+| backup            | recommended | Automatic regular backup of the upload directory         |
+
+* PostgreSQL Version Requirement
+
+Firefly III requires PostgreSQL 16 or newer.  The =postgres= charm defaults to
+PostgreSQL 10, which is too old and is rejected by the relation hook.  Override
+the database image in =compose.yml=:
+
+#+begin_src yaml
+firefly-db:
+  charm: postgres
+  docker-compose:
+    image: docker.0k.io/postgres:17.2.0-myc
+#+end_src
+
+Check available database images with =docker-tags-fetch docker.0k.io/postgres=.
+
+* Data and configuration
+
+- Persistent uploads are stored in the =upload= data resource, mounted at
+  =/var/www/html/storage/upload= inside the container and owned by =www-data=.
+- The application encryption key (=APP_KEY=) and the static cron token
+  (=STATIC_CRON_TOKEN=) are generated once as 32-character secrets and persist
+  across redeploys.
+- Database credentials come from the =postgres-database= relation.
+- The =web-proxy= relation sets =APP_URL= and =TRUSTED_PROXIES= for correct
+  reverse-proxy operation.
+- The =schedule-command= hook runs =php artisan firefly-iii:cron= daily at
+  03:00, which handles recurring transactions, auto-budgets, bill warnings
+  and exchange rates.
+
+* Notes
+
+- Internal port is 8080.
+- The Docker image does not include a cron daemon; pair the =schedule-command=
+  relation with the =cron= charm to run time-based tasks.
+- Data Importer is a separate service upstream and is not bundled in this
+  charm.  Import CSV files through Firefly III's web interface or add the
+  Data Importer later as a separate charm.

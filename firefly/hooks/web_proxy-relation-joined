@@ -1,0 +1,15 @@
+#!/bin/bash
+
+set -e
+
+URL=$(relation-get url) || exit 1
+
+config-add "\
+services:
+  $MASTER_BASE_SERVICE_NAME:
+    environment:
+      APP_URL: \"$URL\"
+      TRUSTED_PROXIES: \"**\"
+"
+
+info "Configured Firefly III public URL as $URL."
