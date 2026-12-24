@@ -1,0 +1,50 @@
+#!/bin/bash
+
+## Configure Tabellion's PostgreSQL connection from the postgres-database
+## relation and enforce the minimum supported PostgreSQL version.
+
+set -e
+
+REQUIRED_PG_VERSION=16
+target_image=$(service_ensure_image_ready "$TARGET_SERVICE_NAME") || true
+if [ -n "$target_image" ]; then
+    if out=$(docker run --rm --entrypoint postgres "$target_image" -V 2>/dev/null); then
+        pg_version="${out##* }"
+        pg_major="${pg_version%%.*}"
+        if [ "$pg_major" -lt "$REQUIRED_PG_VERSION" ] 2>/dev/null; then
+            err "Tabellion requires PostgreSQL $REQUIRED_PG_VERSION or newer."
+            err "The connected postgres service '$TARGET_SERVICE_NAME' uses major version $pg_major."
+            err ""
+            err "Override the postgres image in compose.yml, for example:"
+            err ""
+            err "  $TARGET_SERVICE_NAME:"
+            err "    charm: postgres"
+            err "    docker-compose:"
+            err "      image: docker.0k.io/postgres:17.2.0-myc"
+            err ""
+            exit 1
+        fi
+        info "PostgreSQL $pg_version detected (>= $REQUIRED_PG_VERSION required) - OK"
+    else
+        warn "Could not detect PostgreSQL version; ensure PostgreSQL $REQUIRED_PG_VERSION+ is used."
+    fi
+fi
+
+PASSWORD="$(relation-get password)" || exit 1
+USER="$(relation-get user)" || exit 1
+DBNAME="$(relation-get dbname)" || exit 1
+HOST="$(relation-get host)" || exit 1
+PORT="$(relation-get port)" || exit 1
+
+encoded_user=$(printf %s "$USER" | jq -sRr @uri) || exit 1
+encoded_password=$(printf %s "$PASSWORD" | jq -sRr @uri) || exit 1
+database_url="postgres://${encoded_user}:${encoded_password}@${HOST}:${PORT}/${DBNAME}"
+
+config-add "\
+services:
+  $MASTER_BASE_SERVICE_NAME:
+    environment:
+      DATABASE_URL: \"$database_url\"
+"
+
+info "Configured Tabellion database for $HOST:$PORT/$DBNAME."

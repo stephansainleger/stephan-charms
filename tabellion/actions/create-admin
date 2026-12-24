@@ -1,0 +1,75 @@
+#!/bin/bash
+## compose: no-hooks
+
+## Create a Tabellion administrator in the running application container.
+##
+## The password is read from stdin by the CLI when piped; when --password is
+## omitted a strong random password is generated and printed once.
+
+usage="$exname [--help] --email <EMAIL> [--name <NAME>] [--password <PASSWORD>]"
+
+email=""
+name=""
+password=""
+generated=0
+
+while [ "$1" ]; do
+    case "$1" in
+        "--help"|"-h")
+            echo "$usage"
+            exit 0
+            ;;
+        "--email")
+            email="$2"
+            shift
+            ;;
+        "--name")
+            name="$2"
+            shift
+            ;;
+        "--password")
+            password="$2"
+            shift
+            ;;
+        *)
+            err "Unexpected argument '$1'."
+            echo "$usage" >&2
+            exit 1
+            ;;
+    esac
+    shift
+done
+
+set -e
+
+if [ -z "$email" ]; then
+    err "--email is required."
+    echo "$usage" >&2
+    exit 1
+fi
+
+if [ -z "$name" ]; then
+    name="${email%%@*}"
+fi
+
+containers=$(get_running_containers_for_service "$SERVICE_NAME") || {
+    err "Could not list containers for $SERVICE_NAME."
+    exit 1
+}
+container=$(echo "$containers" | head -n 1)
+if [ -z "$container" ]; then
+    err "No running container found for $SERVICE_NAME."
+    exit 1
+fi
+
+if [ -z "$password" ]; then
+    password="$(openssl rand -base64 24 | tr -d '\n')Aa1!"
+    generated=1
+fi
+
+printf '%s\n' "$password" | docker exec -i "$container" \
+    /usr/local/bin/tabellion admin create --email "$email" --name "$name"
+
+if [ "$generated" = "1" ]; then
+    echo "Initial password for $email: $password"
+fi

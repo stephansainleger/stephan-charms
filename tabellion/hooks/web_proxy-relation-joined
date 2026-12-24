@@ -1,0 +1,22 @@
+#!/bin/bash
+
+## Configure Tabellion to trust the reverse proxy headers. The proxy must
+## preserve the public Host header and set X-Forwarded-Proto/For/Host.
+
+set -e
+
+URL=$(relation-get url 2>/dev/null) || URL=""
+
+config-add "\
+services:
+  $MASTER_BASE_SERVICE_NAME:
+    environment:
+      TRUST_PROXY_HEADERS: \"true\"
+      COOKIE_SECURE: \"true\"
+"
+
+if [ -n "$URL" ]; then
+    info "Configured Tabellion behind reverse proxy at $URL."
+else
+    info "Configured Tabellion behind reverse proxy."
+fi

@@ -1,0 +1,22 @@
+#!/bin/bash
+
+## Host-side initialisation for Tabellion. Runs before the container starts
+## and must be idempotent.
+
+set -e
+
+timezone=$(options-get timezone 2>/dev/null) || timezone="Europe/Paris"
+import_max_bytes=$(options-get import-max-bytes 2>/dev/null) || import_max_bytes="104857600"
+
+init-config-add "\
+$SERVICE_NAME:
+  environment:
+    LISTEN_ADDR: \"0.0.0.0:3000\"
+    LOG_FORMAT: \"json\"
+    COOKIE_SECURE: \"true\"
+    APP_TIMEZONE: \"$timezone\"
+    IMPORT_MAX_BYTES: \"$import_max_bytes\"
+    RUST_LOG: \"info\"
+"
+
+info "Configured Tabellion defaults (timezone: $timezone)."

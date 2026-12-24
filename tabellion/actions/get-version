@@ -1,0 +1,12 @@
+#!/bin/bash
+## compose: no-hooks
+
+set -e
+
+out=$(docker run --rm "$DOCKER_BASE_IMAGE" --version) || {
+    err "Couldn't query the version of $SERVICE_NAME."
+    exit 1
+}
+out="${out%%$'\n'*}"
+out="${out%%$'\r'*}"
+echo "${out##* }"

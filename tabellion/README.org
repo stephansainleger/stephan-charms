@@ -1,0 +1,104 @@
+# -*- ispell-local-dictionary: "english" -*-
+
+#+TITLE: Tabellion Charm
+
+* Description
+
+Tabellion is a self-hosted household budget manager focused on analytics and
+visualization.
+
+Upstream: https://github.com/stephansainleger/tabellion
+
+Docker Hub image: =stephansainleger/tabellion:1.0.0=
+(=sha256:d3369019519b226c5f7f91e40b40ef0784b1b1ff77bafb8e0f2145d694dc000f=).
+
+* Usage
+
+Minimal =compose.yml=:
+
+#+begin_src yaml
+tabellion:
+  relations:
+    postgres-database: tabellion-db
+
+tabellion-db:
+  charm: postgres
+  docker-compose:
+    image: docker.0k.io/postgres:17.2.0-myc
+#+end_src
+
+With HTTPS access through the web proxy:
+
+#+begin_src yaml
+tabellion:
+  relations:
+    postgres-database: tabellion-db
+    web-proxy:
+      apache:
+        domain: budget.example.com
+
+tabellion-db:
+  charm: postgres
+  docker-compose:
+    image: docker.0k.io/postgres:17.2.0-myc
+
+apache:
+  charm: apache
+
+letsencrypt:
+  charm: letsencrypt
+#+end_src
+
+The application runs migrations automatically at startup. Tabellion has no
+public registration; create the first administrator after the service is
+running with the charm action:
+
+#+begin_src bash
+./actions/create-admin --email admin@example.com --name "Administrator"
+#+end_src
+
+A strong password is generated and printed once when =--password= is omitted.
+The action can also be run from the compose deployment directory using the
+same arguments.
+
+* Options
+
+| Option           | Default        | Description                         |
+|------------------+----------------+-------------------------------------|
+| timezone         | Europe/Paris   | Application timezone (IANA name)    |
+| import-max-bytes | 104857600      | Maximum household import size       |
+
+* Relations
+
+| Relation          | Constraint  | Description                                             |
+|-------------------+-------------+---------------------------------------------------------|
+| postgres-database | required    | Main storage; requires PostgreSQL 16 or newer           |
+| web-proxy         | recommended | Public HTTPS access on container port 3000              |
+| log-rotate        | recommended | Rotate container logs to avoid disk growth              |
+
+* PostgreSQL version requirement
+
+Tabellion requires PostgreSQL 16 or newer. Override the default postgres image
+in =compose.yml=:
+
+#+begin_src yaml
+tabellion-db:
+  charm: postgres
+  docker-compose:
+    image: docker.0k.io/postgres:17.2.0-myc
+#+end_src
+
+* Configuration and security
+
+- Configuration is environment-only; the application exposes =/healthz= and
+  =/readyz= for health checks.
+- =web-proxy= enables =TRUST_PROXY_HEADERS=true= so client IPs and invitation
+  links use the forwarded headers; the proxy preserves the public Host header.
+- =COOKIE_SECURE=true= and =LOG_FORMAT=json= are enabled by default.
+- The application container is stateless; all persistent data lives in
+  PostgreSQL. Back up the database service regularly (for example with
+  =pg_dump=); the app's household export is complementary, not a replacement.
+
+* Upstream
+
+https://github.com/stephansainleger/tabellion

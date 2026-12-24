@@ -1,0 +1,14 @@
+## Basic Tabellion deployment with PostgreSQL.
+##
+## Run with:
+##     compose -p tabellion-test up
+
+tabelliontest-tabellion:
+  charm: tabellion
+  relations:
+    postgres-database: tabelliontest-postgres
+
+tabelliontest-postgres:
+  charm: postgres
+  docker-compose:
+    image: docker.0k.io/postgres:17.2.0-myc

@@ -1,0 +1,31 @@
+summary: "Tabellion household budget manager"
+description: "Self-hosted household budget manager focused on analytics and visualization."
+maintainer: "Stéphan Sainléger <stephan.sainleger@elabore.coop>"
+docker-image: stephansainleger/tabellion:1.0.0  ## from: github.com/stephansainleger/tabellion tag 1.0.0, Docker Hub digest sha256:d3369019519b226c5f7f91e40b40ef0784b1b1ff77bafb8e0f2145d694dc000f
+
+default-options:
+  timezone: Europe/Paris
+  import-max-bytes: 104857600
+
+uses:
+  postgres-database:
+    constraint: required
+    auto: summon
+    solves:
+      database: "main storage"
+  web-proxy:
+    constraint: recommended
+    auto: pair
+    solves:
+      proxy: "Public HTTPS access"
+    default-options:
+      target: !var-expand ${MASTER_BASE_SERVICE_NAME}:3000
+      apache-custom-rules:
+        - |
+          ## Tabellion builds invitation links from the Host header.
+          ProxyPreserveHost On
+  log-rotate:
+    constraint: recommended
+    auto: pair
+    solves:
+      disk-leak: "docker logs"
